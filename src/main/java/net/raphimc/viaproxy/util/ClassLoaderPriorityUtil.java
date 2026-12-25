@@ -1,6 +1,6 @@
 /*
  * This file is part of ViaProxy - https://github.com/RaphiMC/ViaProxy
- * Copyright (C) 2021-2024 RK_01/RaphiMC and contributors
+ * Copyright (C) 2021-2026 RK_01/RaphiMC and contributors
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -37,10 +37,10 @@ public class ClassLoaderPriorityUtil {
                 try {
                     if (file.getName().endsWith(".jar")) {
                         ClassLoaders.loadToFront(file.toURI().toURL());
-                        Logger.LOGGER.warn("Loaded overriding jar " + file.getName());
+                        Logger.LOGGER.warn("Loaded overriding jar {}", file.getName());
                     }
                 } catch (Throwable e) {
-                    Logger.LOGGER.error("Failed to load overriding jar " + file.getName(), e);
+                    Logger.LOGGER.error("Failed to load overriding jar {}", file.getName(), e);
                 }
             }
         }

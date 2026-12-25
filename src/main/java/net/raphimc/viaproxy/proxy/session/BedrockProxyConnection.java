@@ -1,6 +1,6 @@
 /*
  * This file is part of ViaProxy - https://github.com/RaphiMC/ViaProxy
- * Copyright (C) 2021-2024 RK_01/RaphiMC and contributors
+ * Copyright (C) 2021-2026 RK_01/RaphiMC and contributors
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -19,83 +19,81 @@ package net.raphimc.viaproxy.proxy.session;
 
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
 import io.netty.bootstrap.Bootstrap;
-import io.netty.channel.*;
-import io.netty.channel.socket.DatagramChannel;
-import net.lenni0451.reflect.stream.RStream;
-import net.raphimc.netminecraft.constants.ConnectionState;
-import net.raphimc.netminecraft.constants.MCPipeline;
-import net.raphimc.netminecraft.util.ChannelType;
-import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
-import net.raphimc.vialoader.netty.VLPipeline;
-import net.raphimc.vialoader.netty.viabedrock.PingEncapsulationCodec;
+import io.netty.channel.Channel;
+import io.netty.channel.ChannelFuture;
+import io.netty.channel.ChannelInitializer;
+import io.netty.channel.ChannelOption;
+import net.raphimc.minecraftauth.bedrock.BedrockAuthManager;
+import net.raphimc.minecraftauth.bedrock.model.MinecraftMultiplayerToken;
+import net.raphimc.netminecraft.util.EventLoops;
+import net.raphimc.netminecraft.util.TransportType;
 import net.raphimc.viaproxy.ViaProxy;
-import org.cloudburstmc.netty.channel.raknet.RakChannelFactory;
-import org.cloudburstmc.netty.channel.raknet.config.RakChannelOption;
+import net.raphimc.viaproxy.saves.impl.accounts.BedrockAccount;
+import net.raphimc.viaproxy.util.address.NetherNetLanAddress;
+import net.raphimc.viaproxy.util.address.NetherNetXboxAddress;
+import net.raphimc.viaproxy.util.address.NetherNetXboxJsonRpcAddress;
+import org.cloudburstmc.netty.channel.nethernet.NetherNetChannelFactory;
+import org.cloudburstmc.netty.channel.nethernet.config.NetherChannelOption;
+import org.cloudburstmc.netty.channel.nethernet.signaling.*;
+import org.cloudburstmc.netty.util.nethernet.OperatorIdentity;
 
-import java.net.InetSocketAddress;
 import java.net.SocketAddress;
-import java.util.concurrent.ThreadLocalRandom;
-import java.util.function.Function;
-import java.util.function.Supplier;
 
 public class BedrockProxyConnection extends ProxyConnection {
 
-    public BedrockProxyConnection(Supplier<ChannelHandler> handlerSupplier, Function<Supplier<ChannelHandler>, ChannelInitializer<Channel>> channelInitializerSupplier, Channel c2p) {
-        super(handlerSupplier, channelInitializerSupplier, c2p);
+    private SocketAddress serverAddress;
+
+    public BedrockProxyConnection(final ChannelInitializer<Channel> channelInitializer, final Channel c2p) {
+        super(channelInitializer, c2p);
     }
 
     @Override
-    public void initialize(final ChannelType channelType, final Bootstrap bootstrap) {
-        if (!DatagramChannel.class.isAssignableFrom(channelType.udpClientChannelClass())) {
-            throw new IllegalArgumentException("Channel type must be a DatagramChannel");
+    public void initialize(final TransportType transportType, final Bootstrap bootstrap) {
+        final NetherNetClientSignaling netherNetSignaling;
+        if (this.serverAddress instanceof NetherNetLanAddress) {
+            netherNetSignaling = new NetherNetDiscoverySignaling();
+        } else if (this.serverAddress instanceof NetherNetXboxAddress || this.serverAddress instanceof NetherNetXboxJsonRpcAddress) {
+            if (this.getUserOptions().account() instanceof BedrockAccount bedrockAccount) {
+                if (this.serverAddress instanceof NetherNetXboxAddress) {
+                    netherNetSignaling = new NetherNetXboxSignaling(bedrockAccount.getAuthManager().getMinecraftSession().getUpToDateUnchecked().getAuthorizationHeader());
+                } else if (this.serverAddress instanceof NetherNetXboxJsonRpcAddress) {
+                    netherNetSignaling = new NetherNetXboxRpcSignaling(bedrockAccount.getAuthManager().getMinecraftSession().getUpToDateUnchecked().getAuthorizationHeader());
+                } else {
+                    throw new IllegalStateException("Unsupported NetherNet address type: " + this.serverAddress.getClass().getName());
+                }
+            } else {
+                this.kickClient("§cThe configured target server requires Xbox signaling, but no Minecraft: Bedrock Edition account is selected.");
+                return;
+            }
+        } else {
+            netherNetSignaling = new NetherNetHTTPClientSignaling();
         }
-        final Class<? extends DatagramChannel> channelClass = (Class<? extends DatagramChannel>) channelType.udpClientChannelClass();
+
+        final OperatorIdentity identity;
+        if (this.getUserOptions().account() instanceof BedrockAccount bedrockAccount) {
+            final BedrockAuthManager authManager = bedrockAccount.getAuthManager();
+            final MinecraftMultiplayerToken multiplayerToken = authManager.getMinecraftMultiplayerToken().getUpToDateUnchecked();
+            identity = OperatorIdentity.fromToken(authManager.getSessionKeyPair(), multiplayerToken.getToken(), "https://authorization.franchise.minecraft-services.net/");
+        } else {
+            identity = null;
+        }
 
         bootstrap
-                .group(channelType.clientEventLoopGroup().get())
-                .channelFactory(RakChannelFactory.client(channelClass))
-                .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, ViaProxy.getConfig().getConnectTimeout())
-                .option(RakChannelOption.RAK_PROTOCOL_VERSION, ProtocolConstants.BEDROCK_RAKNET_PROTOCOL_VERSION)
-                .option(RakChannelOption.RAK_COMPATIBILITY_MODE, true)
-                .option(RakChannelOption.RAK_CLIENT_INTERNAL_ADDRESSES, 20)
-                .option(RakChannelOption.RAK_CONNECT_TIMEOUT, (long) ViaProxy.getConfig().getConnectTimeout())
-                .option(RakChannelOption.RAK_SESSION_TIMEOUT, 30_000L)
-                .option(RakChannelOption.RAK_GUID, ThreadLocalRandom.current().nextLong())
+                .group(EventLoops.getClientEventLoop(TransportType.NIO))
+                .channelFactory(NetherNetChannelFactory.client(netherNetSignaling))
+                .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, ViaProxy.getConfig().getBackend().getConnectTimeout())
+                .option(NetherChannelOption.NETHER_CLIENT_HANDSHAKE_TIMEOUT_MS, ViaProxy.getConfig().getBackend().getConnectTimeout())
+                .option(NetherChannelOption.NETHER_CLIENT_MAX_HANDSHAKE_ATTEMPTS, 1)
+                .option(NetherChannelOption.NETHER_CLIENT_IDENTITY, identity)
                 .attr(ProxyConnection.PROXY_CONNECTION_ATTRIBUTE_KEY, this)
-                .handler(this.channelInitializerSupplier.apply(this.handlerSupplier));
-
+                .handler(this.channelInitializer);
         this.channelFuture = bootstrap.register().syncUninterruptibly();
-
-        /*if (this.getChannel().config().setOption(RakChannelOption.RAK_IP_DONT_FRAGMENT, true)) {
-            this.getChannel().config().setOption(RakChannelOption.RAK_MTU_SIZES, new Integer[]{1492, 1200, 576});
-        }*/
     }
 
     @Override
     public ChannelFuture connectToServer(final SocketAddress serverAddress, final ProtocolVersion targetVersion) {
-        if (!(serverAddress instanceof InetSocketAddress)) {
-            throw new IllegalArgumentException("Server address must be an InetSocketAddress");
-        }
-
-        if (this.getC2pConnectionState() == ConnectionState.STATUS) {
-            RStream.of(this).withSuper().fields().by("serverAddress").set(serverAddress);
-            RStream.of(this).withSuper().fields().by("serverVersion").set(targetVersion);
-            return this.ping(serverAddress);
-        } else {
-            return super.connectToServer(serverAddress, targetVersion);
-        }
-    }
-
-    private ChannelFuture ping(final SocketAddress address) {
-        if (this.channelFuture == null) this.initialize(ChannelType.get(address), new Bootstrap());
-
-        this.channelFuture.channel().eventLoop().submit(() -> {
-            this.getChannel().pipeline().replace(VLPipeline.VIABEDROCK_FRAME_ENCAPSULATION_HANDLER_NAME, "ping_encapsulation", new PingEncapsulationCodec(((InetSocketAddress) address)));
-            this.getChannel().pipeline().remove(VLPipeline.VIABEDROCK_PACKET_ENCAPSULATION_HANDLER_NAME);
-            this.getChannel().pipeline().remove(MCPipeline.SIZER_HANDLER_NAME);
-        });
-
-        return this.getChannel().bind(new InetSocketAddress(0));
+        this.serverAddress = serverAddress;
+        return super.connectToServer(serverAddress, targetVersion);
     }
 
 }

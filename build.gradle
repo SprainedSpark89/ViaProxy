@@ -1,121 +1,120 @@
 plugins {
     id "java"
-    id "application"
-    id "maven-publish"
-    id "idea"
-    id "net.raphimc.class-token-replacer" version "1.1.2"
-    id "xyz.wagyourtail.jvmdowngrader" version "1.0.0"
-	id "eclipse"
-}
-
-base {
-    java.toolchain.languageVersion = JavaLanguageVersion.of(17)
-    compileJava.options.encoding = compileTestJava.options.encoding = javadoc.options.encoding = "UTF-8"
-
-    group = project.maven_group ?: rootProject.maven_group
-    archivesName = project.maven_name ?: rootProject.maven_name
-    version = project.maven_version ?: rootProject.maven_version
+    id "base.base-conventions"
+    id "base.application-conventions"
+    id "base.fill-build-constants"
+    id "viaproxy.publishing-conventions"
+    id "net.raphimc.class-token-replacer" version "1.1.7"
+    id "xyz.wagyourtail.jvmdowngrader" version "2.0.1"
 }
 
 configurations {
-    include
-    includeJ8
-
-    implementation.extendsFrom include
-    api.extendsFrom include
+    includeInJarJ8
 }
 
 repositories {
-    mavenCentral()
     maven {
-        name = "Jitpack"
-        url = "https://jitpack.io"
+        name = "ViaVersion"
+        url = "https://repo.viaversion.com"
+
+        content {
+            includeGroupByRegex "com\\.viaversion(\\..+)?"
+            includeGroupByRegex "net\\.raphimc(\\..+)?"
+        }
     }
     maven {
         name = "Lenni0451"
-        url "https://maven.lenni0451.net/everything"
-    }
-    maven {
-        name = "OpenCollab Releases"
-        url = "https://repo.opencollab.dev/maven-releases/"
+        url = "https://maven.lenni0451.net/everything"
+
+        content {
+            includeGroupByRegex "net\\.lenni0451(\\..+)?"
+            includeGroupByRegex "net\\.raphimc(\\..+)?"
+        }
     }
     maven {
         name = "OpenCollab Snapshots"
-        url = "https://repo.opencollab.dev/maven-snapshots/"
-    }
-    maven {
-        name = "ViaVersion"
-        url "https://repo.viaversion.com"
+        url = "https://repo.opencollab.dev/maven-snapshots"
+
+        content {
+            includeGroupByRegex "org\\.cloudburstmc\\..+"
+            includeGroup "dev.opencollab"
+        }
     }
     maven {
         name = "Minecraft Libraries"
-        url "https://libraries.minecraft.net"
-    }
-}
+        url = "https://libraries.minecraft.net"
 
-dependencies {
-    include "com.viaversion:viaversion-common:5.0.2"
-    include "com.viaversion:viabackwards-common:5.0.2"
-    include "com.viaversion:viarewind-common:4.0.2"
-    include "net.raphimc:ViaLegacy:3.0.2"
-    include "net.raphimc:viaaprilfools-common:3.0.1"
-    include("net.raphimc:ViaBedrock:0.0.10-SNAPSHOT") {
-        exclude group: "io.netty"
-        exclude group: "io.jsonwebtoken"
+        content {
+            includeGroup "com.mojang"
+        }
     }
-    include("net.raphimc:ViaLoader:3.0.2") {
-        exclude group: "org.slf4j", module: "slf4j-api"
-    }
+    maven {
+        name = "Jitpack"
+        url = "https://jitpack.io"
 
-    include "com.google.code.gson:gson:2.11.0"
-    include "com.formdev:flatlaf:3.5"
-    include "com.formdev:flatlaf-extras:3.5"
-    include "org.apache.commons:commons-lang3:3.15.0"
-    include "commons-io:commons-io:2.16.1"
-    include "net.sf.jopt-simple:jopt-simple:5.0.4"
-    include "org.apache.logging.log4j:log4j-core:2.23.1"
-    include "org.apache.logging.log4j:log4j-slf4j-impl:2.23.1"
-    include "org.fusesource.jansi:jansi:2.4.1"
-    include("com.mojang:authlib:3.16.29") {
-        exclude group: "org.slf4j", module: "slf4j-api"
-    }
-    include "net.lenni0451.classtransform:mixinstranslator:1.14.0"
-    include "net.lenni0451.classtransform:mixinsdummy:1.14.0"
-    include "net.lenni0451.classtransform:additionalclassprovider:1.14.0"
-    include "net.lenni0451:Reflect:1.3.4"
-    include "net.lenni0451:LambdaEvents:2.4.2"
-    include("net.lenni0451:MCPing:1.4.1") {
-        exclude group: "com.google.code.gson", module: "gson"
-    }
-    include "net.lenni0451.commons:swing:1.5.1"
-    include("net.raphimc.netminecraft:all:2.5.1-SNAPSHOT") {
-        exclude group: "com.google.code.gson", module: "gson"
-    }
-    include("net.raphimc:MinecraftAuth:4.1.0") {
-        exclude group: "com.google.code.gson", module: "gson"
-        exclude group: "org.slf4j", module: "slf4j-api"
-    }
-    include("org.cloudburstmc.netty:netty-transport-raknet:1.0.0.CR3-SNAPSHOT") {
-        exclude group: "io.netty"
-    }
-    include "gs.mclo:api:3.0.1"
-    include "net.lenni0451:optconfig:1.0.0-SNAPSHOT"
-
-    includeJ8(compileOnly("xyz.wagyourtail.jvmdowngrader:jvmdowngrader:1.0.0"))
-    includeJ8 "xyz.wagyourtail.jvmdowngrader:jvmdowngrader-java-api:1.0.0:downgraded-8"
-}
-
-sourceSets {
-    main {
-        classTokenReplacer {
-            property("\${version}", project.version)
-            property("\${impl_version}", "git-${project.name}-${project.version}:${project.latestCommitHash()}")
+        content {
+            includeGroupByRegex "com\\.github\\..+"
         }
     }
 }
 
-java {
-    withSourcesJar()
+dependencies {
+    includeInJar "com.viaversion:viaversion-common:5.13.3-SNAPSHOT"
+    includeInJar "com.viaversion:viabackwards-common:5.13.3-SNAPSHOT"
+    includeInJar "com.viaversion:viarewind-common:4.2.2-SNAPSHOT"
+    includeInJar "net.raphimc:ViaLegacy:3.1.1-SNAPSHOT"
+    includeInJar "com.viaversion:viaaprilfools-common:4.3.1-SNAPSHOT"
+    includeInJar "net.raphimc:ViaBedrock:0.0.33-20261217.174653-2"
+
+    includeInJar "com.google.guava:guava:33.8.0-jre"
+    includeInJar "com.google.code.gson:gson:2.15.0"
+    includeInJar "com.formdev:flatlaf:3.8"
+    includeInJar "com.formdev:flatlaf-extras:3.8"
+    includeInJar "org.apache.commons:commons-lang3:3.22.0"
+    includeInJar "commons-io:commons-io:2.22.0"
+    includeInJar "org.apache.logging.log4j:log4j-core:2.26.1"
+    includeInJar "org.apache.logging.log4j:log4j-slf4j2-impl:2.26.1"
+    includeInJar "org.jline:jansi:4.7.1"
+    includeInJar("com.mojang:authlib:9.0.75") {
+        exclude group: "org.slf4j", module: "slf4j-api"
+    }
+    includeInJar "net.lenni0451.classtransform:mixinstranslator:1.15.2-20261211.190714-2"
+    includeInJar "net.lenni0451.classtransform:mixinsdummy:1.15.2-20261211.190714-2"
+    includeInJar "net.lenni0451.classtransform:additionalclassprovider:1.15.2-20261211.190714-2"
+    includeInJar "net.lenni0451:Reflect:1.6.4"
+    includeInJar "net.lenni0451:LambdaEvents:2.4.2"
+    includeInJar("net.lenni0451:MCPing:1.4.5-20260920.192552-4") {
+        exclude group: "com.google.code.gson", module: "gson"
+    }
+    includeInJar "net.lenni0451.commons:swing:1.9.2"
+    includeInJar "net.lenni0451.commons:brigadier:1.9.2"
+    includeInJar "net.lenni0451.commons:unchecked:1.9.2"
+    includeInJar("net.raphimc.netminecraft:all:3.1.9") {
+        exclude group: "com.google.code.gson", module: "gson"
+    }
+    includeInJar("io.netty:netty-codec-haproxy:4.2.22.Final") {
+        transitive = false
+    }
+    includeInJar("io.netty:netty-handler-proxy:4.2.22.Final") {
+        transitive = false
+    }
+    includeInJar("io.netty:netty-codec-socks:4.2.22.Final") {
+        transitive = false
+    }
+    includeInJar("net.raphimc:MinecraftAuth:5.0.3-20260923.192703-2") {
+        exclude group: "com.google.code.gson", module: "gson"
+    }
+    includeInJar("org.cloudburstmc.netty:netty-transport-nethernet:2.0.0.CR6-20261203.181844-28") {
+        exclude group: "io.netty"
+        exclude group: "org.bouncycastle"
+        exclude group: "dev.opencollab:libdatachannel-java"
+    }
+    includeInJar "dev.opencollab:libdatachannel-java-arch-detect:0.24.6.0-20261201.112142-16"
+    includeInJar "gs.mclo:api:6.2.1"
+    includeInJar "net.lenni0451.optconfig:cli:2.0.1-20261211.193424-2"
+
+    includeInJarJ8(compileOnly("xyz.wagyourtail.jvmdowngrader:jvmdowngrader:2.0.1"))
+    includeInJarJ8 "xyz.wagyourtail.jvmdowngrader:jvmdowngrader-java-api:2.0.1:downgraded-8"
 }
 
 application {
@@ -123,87 +122,18 @@ application {
 }
 
 jar {
-    dependsOn configurations.include
-    from {
-        duplicatesStrategy = DuplicatesStrategy.EXCLUDE
-        configurations.include.collect {
-            zipTree(it)
-        }
-    } {
-        exclude "META-INF/*.RSA", "META-INF/*.SF", "META-INF/*.DSA"
-    }
-
     manifest {
         attributes(
-                "Main-Class": application.mainClass,
-                "Multi-Release": "true",
                 "Launcher-Agent-Class": application.mainClass
         )
-    }
-
-    from("LICENSE") {
-        rename { "${it}_${project.name ?: rootProject.name}" }
-    }
-}
-
-publishing {
-    repositories {
-        maven {
-            name = "Via"
-            url = "https://repo.viaversion.com/"
-
-            credentials(PasswordCredentials)
-            authentication {
-                basic(BasicAuthentication)
-            }
-        }
-    }
-    publications {
-        maven(MavenPublication) {
-            groupId = project.maven_group
-            artifactId = project.maven_name
-            version = project.maven_version
-
-            from components.java
-
-            pom {
-                name = "ViaProxy"
-                description = "Standalone proxy which allows players to join EVERY Minecraft server version (Classic, Alpha, Beta, Release, Bedrock)"
-                url = "https://github.com/ViaVersion/ViaProxy"
-                licenses {
-                    license {
-                        name = "GPL-3.0 License"
-                        url = "https://github.com/ViaVersion/ViaProxy/blob/main/LICENSE"
-                    }
-                }
-                developers {
-                    developer {
-                        id = "RK_01"
-                    }
-                }
-                scm {
-                    connection = "scm:git:git://github.com/ViaVersion/ViaProxy.git"
-                    developerConnection = "scm:git:ssh://github.com/ViaVersion/ViaProxy.git"
-                    url = "https://github.com/ViaVersion/ViaProxy.git"
-                }
-            }
-        }
-    }
-}
-
-idea {
-    module {
-        ["run"].each {
-            excludeDirs << file("$it")
-        }
     }
 }
 
 downgradeJar {
-    dependsOn configurations.includeJ8
+    dependsOn(configurations.includeInJarJ8)
     from {
         duplicatesStrategy = DuplicatesStrategy.EXCLUDE
-        configurations.includeJ8.collect {
+        configurations.includeInJarJ8.collect {
             zipTree(it)
         }
     } {
@@ -211,17 +141,11 @@ downgradeJar {
     }
 
     downgradeTo = JavaVersion.VERSION_1_8
+    multiReleaseOriginal = true
     ignoreWarningsIn.add("net/lenni0451/commons/httpclient/executor/HttpClientExecutor")
     archiveClassifier = null
     archiveVersion = project.version + "+java8"
 }
 build.finalizedBy("downgradeJar")
 
-String latestCommitHash() {
-    def stdout = new ByteArrayOutputStream()
-    exec {
-        commandLine "git", "rev-parse", "--short", "HEAD"
-        standardOutput = stdout
-    }
-    return stdout.toString().trim()
-}
+tasks.javadoc.enabled = false

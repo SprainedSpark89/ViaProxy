@@ -1,6 +1,6 @@
 /*
  * This file is part of ViaProxy - https://github.com/RaphiMC/ViaProxy
- * Copyright (C) 2021-2024 RK_01/RaphiMC and contributors
+ * Copyright (C) 2021-2026 RK_01/RaphiMC and contributors
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -19,7 +19,11 @@ package net.raphimc.viaproxy.ui.impl;
 
 import net.lenni0451.commons.swing.GBC;
 import net.raphimc.minecraftauth.MinecraftAuth;
-import net.raphimc.minecraftauth.step.msa.StepMsaDeviceCode;
+import net.raphimc.minecraftauth.bedrock.BedrockAuthManager;
+import net.raphimc.minecraftauth.java.JavaAuthManager;
+import net.raphimc.minecraftauth.msa.model.MsaDeviceCode;
+import net.raphimc.minecraftauth.msa.service.impl.DeviceCodeMsaAuthService;
+import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 import net.raphimc.viaproxy.ViaProxy;
 import net.raphimc.viaproxy.saves.impl.accounts.Account;
 import net.raphimc.viaproxy.saves.impl.accounts.BedrockAccount;
@@ -62,7 +66,7 @@ public class AccountsTab extends UITab {
 
         int gridy = 0;
         {
-            JLabel infoLabel = new JLabel("<html><p>" + I18n.get("tab.accounts.description.line1") + "</p><br><p>" + I18n.get("tab.accounts.description.line2") + "</p></html>");
+            JLabel infoLabel = new JLabel("<html><p>" + I18n.get("tab.accounts.description.line1") + "</p></html>");
             GBC.create(body).grid(0, gridy++).weightx(1).insets(BORDER_PADDING, BORDER_PADDING, 0, BORDER_PADDING).fill(GBC.HORIZONTAL).add(infoLabel);
         }
         {
@@ -99,7 +103,7 @@ public class AccountsTab extends UITab {
                 public Component getListCellRendererComponent(JList<?> list, Object value, int index, boolean isSelected, boolean cellHasFocus) {
                     DefaultListCellRenderer component = (DefaultListCellRenderer) super.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus);
                     Account account = (Account) value;
-                    if (ViaProxy.getConfig().getAccount() == account) {
+                    if (ViaProxy.getConfig().getProxy().getAccount() == account) {
                         component.setText("<html><span style=\"color:rgb(0, 180, 0)\"><b>" + account.getDisplayString() + "</b></span></html>");
                     } else {
                         component.setText(account.getDisplayString());
@@ -125,7 +129,7 @@ public class AccountsTab extends UITab {
                         Account removed = model.remove(index);
                         ViaProxy.getSaveManager().accountsSave.removeAccount(removed);
                         ViaProxy.getSaveManager().save();
-                        if (ViaProxy.getConfig().getAccount() == removed) {
+                        if (ViaProxy.getConfig().getProxy().getAccount() == removed) {
                             if (model.isEmpty()) this.markSelected(-1);
                             else this.markSelected(0);
                         }
@@ -157,7 +161,6 @@ public class AccountsTab extends UITab {
         {
             final JPanel addButtons = new JPanel();
             addButtons.setLayout(new GridLayout(1, 3, BORDER_PADDING, 0));
-            contentPane.add(addButtons);
             {
                 JButton addOfflineAccountButton = new JButton(I18n.get("tab.accounts.add_offline.label"));
                 addOfflineAccountButton.addActionListener(event -> {
@@ -174,9 +177,7 @@ public class AccountsTab extends UITab {
                 this.addMicrosoftAccountButton = new JButton(I18n.get("tab.accounts.add_microsoft.label"));
                 this.addMicrosoftAccountButton.addActionListener(event -> {
                     this.addMicrosoftAccountButton.setEnabled(false);
-                    this.handleLogin(msaDeviceCodeConsumer -> {
-                        return new MicrosoftAccount(MicrosoftAccount.DEVICE_CODE_LOGIN.getFromInput(MinecraftAuth.createHttpClient(), new StepMsaDeviceCode.MsaDeviceCodeCallback(msaDeviceCodeConsumer)));
-                    });
+                    this.handleLogin(msaDeviceCodeConsumer -> new MicrosoftAccount(JavaAuthManager.create(MinecraftAuth.createHttpClient()).login(DeviceCodeMsaAuthService::new, msaDeviceCodeConsumer)));
                 });
                 addButtons.add(this.addMicrosoftAccountButton);
             }
@@ -184,9 +185,7 @@ public class AccountsTab extends UITab {
                 this.addBedrockAccountButton = new JButton(I18n.get("tab.accounts.add_bedrock.label"));
                 this.addBedrockAccountButton.addActionListener(event -> {
                     this.addBedrockAccountButton.setEnabled(false);
-                    this.handleLogin(msaDeviceCodeConsumer -> {
-                        return new BedrockAccount(BedrockAccount.DEVICE_CODE_LOGIN.getFromInput(MinecraftAuth.createHttpClient(), new StepMsaDeviceCode.MsaDeviceCodeCallback(msaDeviceCodeConsumer)));
-                    });
+                    this.handleLogin(msaDeviceCodeConsumer -> new BedrockAccount(BedrockAuthManager.create(MinecraftAuth.createHttpClient(), ProtocolConstants.BEDROCK_VERSION_NAME).login(DeviceCodeMsaAuthService::new, msaDeviceCodeConsumer)));
                 });
                 addButtons.add(this.addBedrockAccountButton);
             }
@@ -225,11 +224,11 @@ public class AccountsTab extends UITab {
 
     public void markSelected(final int index) {
         if (index < 0 || index >= this.accountsList.getModel().getSize()) {
-            ViaProxy.getConfig().setAccount(null);
+            ViaProxy.getConfig().getProxy().setAccount(null);
             return;
         }
 
-        ViaProxy.getConfig().setAccount(ViaProxy.getSaveManager().accountsSave.getAccounts().get(index));
+        ViaProxy.getConfig().getProxy().setAccount(ViaProxy.getSaveManager().accountsSave.getAccounts().get(index));
         this.accountsList.repaint();
     }
 
@@ -261,7 +260,7 @@ public class AccountsTab extends UITab {
         ViaProxy.getSaveManager().save();
     }
 
-    private void handleLogin(final TFunction<Consumer<StepMsaDeviceCode.MsaDeviceCode>, Account> requestHandler) {
+    private void handleLogin(final TFunction<Consumer<MsaDeviceCode>, Account> requestHandler) {
         this.addThread = new Thread(() -> {
             try {
                 final Account account = requestHandler.apply(msaDeviceCode -> SwingUtilities.invokeLater(() -> new AddAccountPopup(this.viaProxyWindow, msaDeviceCode, popup -> this.addAccountPopup = popup, () -> {
@@ -279,9 +278,13 @@ public class AccountsTab extends UITab {
             } catch (TimeoutException e) {
                 SwingUtilities.invokeLater(() -> {
                     this.closePopup();
-                    ViaProxyWindow.showError(I18n.get("tab.accounts.add.timeout", "60"));
+                    ViaProxyWindow.showError(I18n.get("tab.accounts.add.timeout", "300"));
                 });
             } catch (Throwable t) {
+                if (t.getCause() instanceof InterruptedException) {
+                    return;
+                }
+
                 SwingUtilities.invokeLater(() -> {
                     this.closePopup();
                     ViaProxyWindow.showException(t);

@@ -1,6 +1,6 @@
 /*
  * This file is part of ViaProxy - https://github.com/RaphiMC/ViaProxy
- * Copyright (C) 2021-2024 RK_01/RaphiMC and contributors
+ * Copyright (C) 2021-2026 RK_01/RaphiMC and contributors
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -76,7 +76,7 @@ public class UpdateCheckTask implements Runnable {
                 updateAvailable = !VERSION.equals(latestVersion);
             }
             if (updateAvailable) {
-                Logger.LOGGER.warn("You are running an outdated version of ViaProxy! Latest version: " + latestVersion);
+                Logger.LOGGER.warn("You are running an outdated version of ViaProxy! Latest version: {}", latestVersion);
                 if (this.hasUI && JarUtil.getJarFile().isPresent()) {
                     final boolean runsJava8 = System.getProperty("java.version").startsWith("1.8");
                     JsonArray assets = object.getAsJsonArray("assets");

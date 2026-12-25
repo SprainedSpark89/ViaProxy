@@ -1,6 +1,6 @@
 /*
  * This file is part of ViaProxy - https://github.com/RaphiMC/ViaProxy
- * Copyright (C) 2021-2024 RK_01/RaphiMC and contributors
+ * Copyright (C) 2021-2026 RK_01/RaphiMC and contributors
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -124,14 +124,18 @@ public class ViaProxyWindow extends JFrame {
 
     public static void openURL(final String url) {
         try {
-            Desktop.getDesktop().browse(new URI(url));
+            if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
+                Desktop.getDesktop().browse(new URI(url));
+            } else {
+                new ProcessBuilder("xdg-open", url).start();
+            }
         } catch (Throwable t) {
             showInfo(I18n.get("generic.could_not_open_url", url));
         }
     }
 
     public static void showException(final Throwable t) {
-        Logger.LOGGER.error("Caught exception in thread " + Thread.currentThread().getName(), t);
+        Logger.LOGGER.error("Caught exception in thread {}", Thread.currentThread().getName(), t);
         StringBuilder builder = new StringBuilder("An error occurred:\n");
         builder.append("[").append(t.getClass().getSimpleName()).append("] ").append(t.getMessage()).append("\n");
         for (StackTraceElement element : t.getStackTrace()) builder.append(element.toString()).append("\n");

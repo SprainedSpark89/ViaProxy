@@ -1,6 +1,6 @@
 /*
  * This file is part of ViaProxy - https://github.com/RaphiMC/ViaProxy
- * Copyright (C) 2021-2024 RK_01/RaphiMC and contributors
+ * Copyright (C) 2021-2026 RK_01/RaphiMC and contributors
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -17,7 +17,6 @@
  */
 package net.raphimc.viaproxy.proxy.util;
 
-import com.viaversion.viaversion.exception.InformativeException;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.handler.codec.DecoderException;
 import io.netty.handler.codec.EncoderException;
@@ -25,21 +24,9 @@ import net.raphimc.viaproxy.ViaProxy;
 import net.raphimc.viaproxy.proxy.session.ProxyConnection;
 import net.raphimc.viaproxy.util.logging.Logger;
 
-import java.lang.reflect.Field;
 import java.nio.channels.ClosedChannelException;
 
 public class ExceptionUtil {
-
-    private static Field infoField;
-
-    static {
-        try {
-            infoField = InformativeException.class.getDeclaredField("info");
-            infoField.setAccessible(true);
-        } catch (Throwable e) {
-            e.printStackTrace();
-        }
-    }
 
     public static void handleNettyException(ChannelHandlerContext ctx, Throwable cause, ProxyConnection proxyConnection, boolean client2Proxy) {
         if (!ctx.channel().isOpen()) return;
@@ -48,7 +35,7 @@ public class ExceptionUtil {
             ctx.channel().close();
             return;
         }
-        if (!client2Proxy || !ViaProxy.getConfig().shouldSuppressClientProtocolErrors()) {
+        if (!client2Proxy || !ViaProxy.getConfig().getFrontend().shouldSuppressPacketErrors()) {
             Logger.LOGGER.error("Caught unhandled netty exception", cause);
             try {
                 if (proxyConnection != null) {

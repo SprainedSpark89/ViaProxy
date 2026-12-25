@@ -1,6 +1,6 @@
 /*
  * This file is part of ViaProxy - https://github.com/RaphiMC/ViaProxy
- * Copyright (C) 2021-2024 RK_01/RaphiMC and contributors
+ * Copyright (C) 2021-2026 RK_01/RaphiMC and contributors
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -20,10 +20,14 @@ package net.raphimc.viaproxy.util;
 import com.google.common.net.HostAndPort;
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
 import io.netty.channel.unix.DomainSocketAddress;
+import net.lenni0451.mcping.ServerAddress;
 import net.lenni0451.reflect.stream.RStream;
 import net.raphimc.netminecraft.util.MinecraftServerAddress;
 import net.raphimc.viabedrock.api.BedrockProtocolVersion;
 import net.raphimc.vialegacy.api.LegacyProtocolVersion;
+import net.raphimc.viaproxy.util.address.NetherNetLanAddress;
+import net.raphimc.viaproxy.util.address.NetherNetXboxAddress;
+import net.raphimc.viaproxy.util.address.NetherNetXboxJsonRpcAddress;
 
 import java.net.InetSocketAddress;
 import java.net.SocketAddress;
@@ -31,20 +35,32 @@ import java.net.SocketAddress;
 public class AddressUtil {
 
     public static SocketAddress parse(final String serverAddress, final ProtocolVersion version) {
-        if (serverAddress.startsWith("file:///") || serverAddress.startsWith("unix:///")) { // Unix Socket
-            final String filePath = serverAddress.substring(7);
-
-            return new DomainSocketAddress(filePath);
+        if (serverAddress.startsWith("file://") || serverAddress.startsWith("unix://")) { // Unix Socket
+            return new DomainSocketAddress(serverAddress.substring(serverAddress.indexOf("://") + 3));
+        } else if (serverAddress.startsWith("nethernet-lan://")) { // NetherNet LAN Address
+            final HostAndPort hostAndPort = HostAndPort.fromString(serverAddress.substring(serverAddress.indexOf("://") + 3));
+            if (hostAndPort.getHost().isBlank()) {
+                throw new IllegalArgumentException("Server address cannot be blank");
+            }
+            return new NetherNetLanAddress(hostAndPort.getHost(), hostAndPort.getPortOrDefault(ServerAddress.DEFAULT_BEDROCK_NETHERNET_LAN_PORT));
+        } else if (serverAddress.startsWith("nethernet-xbox://")) { // NetherNet Xbox Address
+            return new NetherNetXboxAddress(serverAddress.substring(serverAddress.indexOf("://") + 3));
+        } else if (serverAddress.startsWith("nethernet-xbox-json-rpc://")) { // NetherNet XBOX JSON RPC Address
+            return new NetherNetXboxJsonRpcAddress(serverAddress.substring(serverAddress.indexOf("://") + 3));
         } else { // IP Address
             final HostAndPort hostAndPort = HostAndPort.fromString(serverAddress);
+            if (hostAndPort.getHost().isBlank()) {
+                throw new IllegalArgumentException("Server address cannot be blank");
+            }
+
             final int port;
             if (version != null) {
-                port = hostAndPort.getPortOrDefault(getDefaultPort(version));
+                port = hostAndPort.getPortOrDefault(version.equals(BedrockProtocolVersion.BEDROCK_LATEST) ? ServerAddress.DEFAULT_BEDROCK_PORT : ServerAddress.DEFAULT_JAVA_PORT);
             } else {
                 port = hostAndPort.getPort();
             }
 
-            if (version == null || version.olderThan(LegacyProtocolVersion.r1_3_1tor1_3_2) || version.equals(BedrockProtocolVersion.bedrockLatest)) {
+            if (version == null || version.olderThan(LegacyProtocolVersion.r1_3_1tor1_3_2) || version.equals(BedrockProtocolVersion.BEDROCK_LATEST)) {
                 return new InetSocketAddress(hostAndPort.getHost(), port);
             } else {
                 return MinecraftServerAddress.ofResolved(hostAndPort.getHost(), port);
@@ -53,21 +69,28 @@ public class AddressUtil {
     }
 
     public static String toString(final SocketAddress address) {
-        if (address instanceof InetSocketAddress inetSocketAddress) {
+        if (address instanceof DomainSocketAddress domainSocketAddress) {
+            return "unix://" + domainSocketAddress.path();
+        } else if (address instanceof NetherNetLanAddress netherNetAddress) {
+            return "nethernet-lan://" + netherNetAddress.getHostString() + ":" + netherNetAddress.getPort();
+        } else if (address instanceof NetherNetXboxAddress netherNetAddress) {
+            return "nethernet-xbox://" + netherNetAddress;
+        } else if (address instanceof NetherNetXboxJsonRpcAddress netherNetAddress) {
+            return "nethernet-xbox-rpc://" + netherNetAddress;
+        } else if (address instanceof InetSocketAddress inetSocketAddress) {
             return inetSocketAddress.getHostString() + ":" + inetSocketAddress.getPort();
-        } else if (address instanceof DomainSocketAddress domainSocketAddress) {
-            return domainSocketAddress.path();
         } else {
             return address.toString();
         }
     }
 
+    @Deprecated(forRemoval = true)
     public static int getDefaultPort(final ProtocolVersion version) {
-        if (version.equals(BedrockProtocolVersion.bedrockLatest)) {
-            return 19132;
+        if (version.equals(BedrockProtocolVersion.BEDROCK_LATEST)) {
+            return ServerAddress.DEFAULT_BEDROCK_PORT;
         }
 
-        return 25565;
+        return ServerAddress.DEFAULT_JAVA_PORT;
     }
 
     /**

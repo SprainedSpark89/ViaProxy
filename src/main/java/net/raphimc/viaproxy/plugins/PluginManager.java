@@ -1,6 +1,6 @@
 /*
  * This file is part of ViaProxy - https://github.com/RaphiMC/ViaProxy
- * Copyright (C) 2021-2024 RK_01/RaphiMC and contributors
+ * Copyright (C) 2021-2026 RK_01/RaphiMC and contributors
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -25,6 +25,7 @@ import net.lenni0451.classtransform.utils.loader.InjectionClassLoader;
 import net.lenni0451.classtransform.utils.tree.IClassProvider;
 import net.lenni0451.reflect.stream.RStream;
 import net.raphimc.viaproxy.ViaProxy;
+import net.raphimc.viaproxy.injection.TransformerDowngrader;
 import net.raphimc.viaproxy.util.logging.Logger;
 import org.objectweb.asm.Opcodes;
 import org.yaml.snakeyaml.Yaml;
@@ -81,7 +82,7 @@ public class PluginManager {
             try {
                 loadAndScanJar(file);
             } catch (Throwable e) {
-                Logger.LOGGER.error("Unable to load plugin '" + file.getName() + "'", e);
+                Logger.LOGGER.error("Unable to load plugin '{}'", file.getName(), e);
             }
         }
 
@@ -104,6 +105,7 @@ public class PluginManager {
             if (nativeClassVersion < Opcodes.V17) {
                 System.setProperty(Constants.ALLOW_MAVEN_LOOKUP, "false");
                 transformerManager.addClassFileTransformer(classLoader, new ClassDowngradingAgent());
+                transformerManager.addTransformerPreprocessor(new TransformerDowngrader(classLoader));
             }
         } catch (Throwable e) {
             Logger.LOGGER.error("Failed to setup class downgrading", e);
@@ -136,7 +138,7 @@ public class PluginManager {
             throw new IllegalStateException("Plugin '" + file.getName() + "' has more than one dependency. This is not supported yet.");
         }
 
-        Logger.LOGGER.info("Loaded plugin '" + plugin.getName() + "' by " + plugin.getAuthor() + " (v" + plugin.getVersion() + ")");
+        Logger.LOGGER.info("Loaded plugin '{}' by {} (v{})", plugin.getName(), plugin.getAuthor(), plugin.getVersion());
         this.plugins.add(plugin);
     }
 
@@ -144,7 +146,7 @@ public class PluginManager {
         for (String depend : plugin.getDepends()) {
             final ViaProxyPlugin dependPlugin = this.getPlugin(depend);
             if (dependPlugin == null) {
-                Logger.LOGGER.error("Plugin '" + plugin.getName() + "' depends on '" + depend + "' which is not loaded");
+                Logger.LOGGER.error("Plugin '{}' depends on '{}' which is not loaded", plugin.getName(), depend);
                 return;
             }
             if (!dependPlugin.isEnabled()) {
@@ -156,9 +158,9 @@ public class PluginManager {
 
         try {
             plugin.enable();
-            Logger.LOGGER.info("Enabled plugin '" + plugin.getName() + "'");
+            Logger.LOGGER.info("Enabled plugin '{}'", plugin.getName());
         } catch (Throwable e) {
-            Logger.LOGGER.error("Failed to enable plugin '" + plugin.getName() + "'", e);
+            Logger.LOGGER.error("Failed to enable plugin '{}'", plugin.getName(), e);
         }
     }
 
@@ -174,7 +176,7 @@ public class PluginManager {
         for (String depend : plugin.getDepends()) {
             final ViaProxyPlugin dependPlugin = this.getPlugin(depend);
             if (dependPlugin == null) {
-                Logger.LOGGER.error("Plugin '" + plugin.getName() + "' depends on '" + depend + "' which is not loaded");
+                Logger.LOGGER.error("Plugin '{}' depends on '{}' which is not loaded", plugin.getName(), depend);
                 return;
             }
             if (dependPlugin.isEnabled()) {
@@ -184,9 +186,9 @@ public class PluginManager {
 
         try {
             plugin.disable();
-            Logger.LOGGER.info("Disabled plugin '" + plugin.getName() + "'");
+            Logger.LOGGER.info("Disabled plugin '{}'", plugin.getName());
         } catch (Throwable e) {
-            Logger.LOGGER.error("Failed to disable plugin '" + plugin.getName() + "'", e);
+            Logger.LOGGER.error("Failed to disable plugin '{}'", plugin.getName(), e);
         }
     }
 

@@ -1,6 +1,6 @@
 /*
  * This file is part of ViaProxy - https://github.com/RaphiMC/ViaProxy
- * Copyright (C) 2021-2024 RK_01/RaphiMC and contributors
+ * Copyright (C) 2021-2026 RK_01/RaphiMC and contributors
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -36,6 +36,7 @@ import java.awt.*;
 import java.awt.datatransfer.StringSelection;
 import java.io.File;
 import java.io.FileNotFoundException;
+import java.util.concurrent.ExecutionException;
 
 import static net.raphimc.viaproxy.ui.ViaProxyWindow.BODY_BLOCK_PADDING;
 import static net.raphimc.viaproxy.ui.ViaProxyWindow.BORDER_PADDING;
@@ -98,7 +99,7 @@ public class AdvancedTab extends UITab {
         {
             this.proxyOnlineMode = new JCheckBox(I18n.get("tab.advanced.proxy_online_mode.label"));
             this.proxyOnlineMode.setToolTipText(I18n.get("tab.advanced.proxy_online_mode.tooltip"));
-            this.proxyOnlineMode.setSelected(ViaProxy.getConfig().isProxyOnlineMode());
+            this.proxyOnlineMode.setSelected(ViaProxy.getConfig().getFrontend().isOnlineMode());
             checkboxes.add(this.proxyOnlineMode);
         }
         {
@@ -110,35 +111,35 @@ public class AdvancedTab extends UITab {
         {
             this.chatSigning = new JCheckBox(I18n.get("tab.advanced.chat_signing.label"));
             this.chatSigning.setToolTipText(I18n.get("tab.advanced.chat_signing.tooltip"));
-            this.chatSigning.setSelected(ViaProxy.getConfig().shouldSignChat());
+            this.chatSigning.setSelected(ViaProxy.getConfig().getProxy().useChatSigning());
             checkboxes.add(this.chatSigning);
         }
         {
             this.ignorePacketTranslationErrors = new JCheckBox(I18n.get("tab.advanced.ignore_packet_translation_errors.label"));
             this.ignorePacketTranslationErrors.setToolTipText(I18n.get("tab.advanced.ignore_packet_translation_errors.tooltip"));
             this.ignorePacketTranslationErrors.setSelected(false);
-            this.ignorePacketTranslationErrors.setSelected(ViaProxy.getConfig().shouldIgnoreProtocolTranslationErrors());
+            this.ignorePacketTranslationErrors.setSelected(ViaProxy.getConfig().getAdvanced().shouldIgnoreProtocolTranslationErrors());
             checkboxes.add(this.ignorePacketTranslationErrors);
         }
         {
             this.allowBetaPinging = new JCheckBox(I18n.get("tab.advanced.allow_beta_pinging.label"));
             this.allowBetaPinging.setToolTipText(I18n.get("tab.advanced.allow_beta_pinging.tooltip"));
             this.allowBetaPinging.setSelected(false);
-            this.allowBetaPinging.setSelected(ViaProxy.getConfig().shouldAllowBetaPinging());
+            this.allowBetaPinging.setSelected(ViaProxy.getConfig().getBackend().shouldAllowBetaPinging());
             checkboxes.add(this.allowBetaPinging);
         }
         {
             this.simpleVoiceChatSupport = new JCheckBox(I18n.get("tab.advanced.simple_voice_chat_support.label"));
             this.simpleVoiceChatSupport.setToolTipText(I18n.get("tab.advanced.simple_voice_chat_support.tooltip"));
             this.simpleVoiceChatSupport.setSelected(false);
-            this.simpleVoiceChatSupport.setSelected(ViaProxy.getConfig().shouldSupportSimpleVoiceChat());
+            this.simpleVoiceChatSupport.setSelected(ViaProxy.getConfig().getProxy().shouldSupportSimpleVoiceChat());
             checkboxes.add(this.simpleVoiceChatSupport);
         }
         {
             this.fakeAcceptResourcePacks = new JCheckBox(I18n.get("tab.advanced.fake_accept_resource_packs.label"));
             this.fakeAcceptResourcePacks.setToolTipText(I18n.get("tab.advanced.fake_accept_resource_packs.tooltip"));
             this.fakeAcceptResourcePacks.setSelected(false);
-            this.fakeAcceptResourcePacks.setSelected(ViaProxy.getConfig().shouldFakeAcceptResourcePacks());
+            this.fakeAcceptResourcePacks.setSelected(ViaProxy.getConfig().getProxy().shouldFakeAcceptResourcePacks());
             checkboxes.add(this.fakeAcceptResourcePacks);
         }
         GBC.create(body).grid(0, gridy++).insets(BODY_BLOCK_PADDING, BORDER_PADDING, 0, BODY_BLOCK_PADDING).fill(GBC.BOTH).weight(1, 1).add(checkboxes);
@@ -180,17 +181,19 @@ public class AdvancedTab extends UITab {
                 try {
                     this.uploadLogsButton.setEnabled(false);
                     final MclogsClient mclogsClient = new MclogsClient("ViaProxy", ViaProxy.VERSION);
-                    final UploadLogResponse apiResponse = mclogsClient.uploadLog(logFile.toPath());
-                    if (apiResponse.isSuccess()) {
-                        ViaProxyWindow.openURL(apiResponse.getUrl());
-                        final StringSelection selection = new StringSelection(apiResponse.getUrl());
-                        Toolkit.getDefaultToolkit().getSystemClipboard().setContents(selection, selection);
-                        ViaProxyWindow.showInfo("<html>" + I18n.get("tab.advanced.upload_latest_log.success", "<a href=\"\">" + apiResponse.getUrl() + "</a>") + "</html>");
+                    final UploadLogResponse apiResponse = mclogsClient.uploadLog(logFile.toPath()).get();
+
+                    ViaProxyWindow.openURL(apiResponse.getUrl());
+                    final StringSelection selection = new StringSelection(apiResponse.getUrl());
+                    Toolkit.getDefaultToolkit().getSystemClipboard().setContents(selection, selection);
+                    ViaProxyWindow.showInfo("<html>" + I18n.get("tab.advanced.upload_latest_log.success", "<a href=\"\">" + apiResponse.getUrl() + "</a>") + "</html>");
+                } catch (ExecutionException e) {
+                    if (e.getCause() instanceof FileNotFoundException) {
+                        ViaProxyWindow.showError(I18n.get("tab.advanced.upload_latest_log.error_not_found"));
                     } else {
-                        ViaProxyWindow.showError(I18n.get("tab.advanced.upload_latest_log.error_generic", apiResponse.getError()));
+                        Logger.LOGGER.error("Failed to upload log file", e.getCause());
+                        ViaProxyWindow.showError(I18n.get("tab.advanced.upload_latest_log.error_generic", e.getCause().getMessage()));
                     }
-                } catch (FileNotFoundException e) {
-                    ViaProxyWindow.showError(I18n.get("tab.advanced.upload_latest_log.error_not_found"));
                 } catch (Throwable e) {
                     Logger.LOGGER.error("Failed to upload log file", e);
                     ViaProxyWindow.showError(I18n.get("tab.advanced.upload_latest_log.error_generic", e.getMessage()));
@@ -212,13 +215,13 @@ public class AdvancedTab extends UITab {
     void applyGuiState() {
         ViaProxy.getSaveManager().uiSave.put("bind_address", this.bindAddress.getText());
         ViaProxy.getSaveManager().uiSave.put("proxy", this.proxy.getText());
-        ViaProxy.getConfig().setProxyOnlineMode(this.proxyOnlineMode.isSelected());
+        ViaProxy.getConfig().getFrontend().setOnlineMode(this.proxyOnlineMode.isSelected());
         ViaProxy.getSaveManager().uiSave.put("legacy_skin_loading", String.valueOf(this.legacySkinLoading.isSelected()));
-        ViaProxy.getConfig().setChatSigning(this.chatSigning.isSelected());
-        ViaProxy.getConfig().setIgnoreProtocolTranslationErrors(this.ignorePacketTranslationErrors.isSelected());
-        ViaProxy.getConfig().setAllowBetaPinging(this.allowBetaPinging.isSelected());
-        ViaProxy.getConfig().setSimpleVoiceChatSupport(this.simpleVoiceChatSupport.isSelected());
-        ViaProxy.getConfig().setFakeAcceptResourcePacks(this.fakeAcceptResourcePacks.isSelected());
+        ViaProxy.getConfig().getProxy().setChatSigning(this.chatSigning.isSelected());
+        ViaProxy.getConfig().getAdvanced().setIgnoreProtocolTranslationErrors(this.ignorePacketTranslationErrors.isSelected());
+        ViaProxy.getConfig().getBackend().setAllowBetaPinging(this.allowBetaPinging.isSelected());
+        ViaProxy.getConfig().getProxy().setSimpleVoiceChatSupport(this.simpleVoiceChatSupport.isSelected());
+        ViaProxy.getConfig().getProxy().setFakeAcceptResourcePacks(this.fakeAcceptResourcePacks.isSelected());
     }
 
 }

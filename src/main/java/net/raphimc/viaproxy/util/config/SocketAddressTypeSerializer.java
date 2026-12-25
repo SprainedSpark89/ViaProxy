@@ -1,6 +1,6 @@
 /*
  * This file is part of ViaProxy - https://github.com/RaphiMC/ViaProxy
- * Copyright (C) 2021-2024 RK_01/RaphiMC and contributors
+ * Copyright (C) 2021-2026 RK_01/RaphiMC and contributors
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -18,25 +18,22 @@
 package net.raphimc.viaproxy.util.config;
 
 import net.lenni0451.optconfig.serializer.ConfigTypeSerializer;
-import net.raphimc.viaproxy.protocoltranslator.viaproxy.ViaProxyConfig;
+import net.lenni0451.optconfig.serializer.info.DeserializerInfo;
+import net.lenni0451.optconfig.serializer.info.SerializerInfo;
 import net.raphimc.viaproxy.util.AddressUtil;
 
 import java.net.SocketAddress;
 
-public class SocketAddressTypeSerializer extends ConfigTypeSerializer<ViaProxyConfig, SocketAddress> {
+public class SocketAddressTypeSerializer implements ConfigTypeSerializer<SocketAddress> {
 
-    public SocketAddressTypeSerializer(final ViaProxyConfig config) {
-        super(config);
+    @Override
+    public SocketAddress deserialize(final DeserializerInfo<SocketAddress> info) {
+        return AddressUtil.parse((String) info.value(), null);
     }
 
     @Override
-    public SocketAddress deserialize(final Class<SocketAddress> typeClass, final Object serializedObject) {
-        return AddressUtil.parse((String) serializedObject, null);
-    }
-
-    @Override
-    public Object serialize(final SocketAddress object) {
-        return AddressUtil.toString(object);
+    public Object serialize(final SerializerInfo<SocketAddress> info) {
+        return AddressUtil.toString(info.value());
     }
 
 }

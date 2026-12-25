@@ -13,9 +13,10 @@ hs_err_pid*
 !/.idea/copyright/
 /.gradle/
 /ViaLoader/
-/build/
 /bin/
-/out/
+/buildSrc/.gradle/
+build/
+out/
 /run/
 .classpath
 .project

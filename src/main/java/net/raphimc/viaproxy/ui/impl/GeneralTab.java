@@ -1,6 +1,6 @@
 /*
  * This file is part of ViaProxy - https://github.com/RaphiMC/ViaProxy
- * Copyright (C) 2021-2024 RK_01/RaphiMC and contributors
+ * Copyright (C) 2021-2026 RK_01/RaphiMC and contributors
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -23,23 +23,22 @@ import net.lenni0451.commons.swing.GBC;
 import net.lenni0451.lambdaevents.EventHandler;
 import net.raphimc.viabedrock.api.BedrockProtocolVersion;
 import net.raphimc.vialegacy.api.LegacyProtocolVersion;
-import net.raphimc.vialoader.util.ProtocolVersionList;
 import net.raphimc.viaproxy.ViaProxy;
 import net.raphimc.viaproxy.protocoltranslator.viaproxy.ViaProxyConfig;
 import net.raphimc.viaproxy.saves.impl.accounts.ClassicAccount;
 import net.raphimc.viaproxy.ui.I18n;
 import net.raphimc.viaproxy.ui.UITab;
 import net.raphimc.viaproxy.ui.ViaProxyWindow;
+import net.raphimc.viaproxy.ui.elements.LinkLabel;
 import net.raphimc.viaproxy.ui.events.UICloseEvent;
 import net.raphimc.viaproxy.util.AddressUtil;
+import net.raphimc.viaproxy.util.Proxy;
 import net.raphimc.viaproxy.util.logging.Logger;
 
 import javax.swing.*;
 import java.awt.*;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
-import java.awt.event.MouseAdapter;
-import java.awt.event.MouseEvent;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.URISyntaxException;
@@ -77,14 +76,7 @@ public class GeneralTab extends UITab {
         JPanel header = new JPanel();
         header.setLayout(new GridBagLayout());
 
-        JLabel discord = new JLabel("<html><a href=\"\">Discord</a></html>");
-        discord.addMouseListener(new MouseAdapter() {
-            @Override
-            public void mouseReleased(MouseEvent e) {
-                ViaProxyWindow.openURL("https://discord.gg/viaversion");
-            }
-        });
-        discord.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        LinkLabel discord = new LinkLabel("Discord", "https://discord.gg/viaversion");
         GBC.create(header).grid(0, 0).width(0).insets(BORDER_PADDING, BORDER_PADDING, 0, 0).anchor(GBC.NORTHWEST).add(discord);
 
         JLabel title = new JLabel("ViaProxy");
@@ -116,7 +108,7 @@ public class GeneralTab extends UITab {
             JLabel serverVersionLabel = new JLabel(I18n.get("tab.general.server_version.label"));
             GBC.create(body).grid(0, gridy++).insets(BODY_BLOCK_PADDING, BORDER_PADDING, 0, 0).anchor(GBC.NORTHWEST).add(serverVersionLabel);
 
-            this.serverVersion = new JComboBox<>(ProtocolVersionList.getProtocolsNewToOld().toArray(new ProtocolVersion[0]));
+            this.serverVersion = new JComboBox<>(ProtocolVersion.getReversedProtocols().toArray(new ProtocolVersion[0]));
             this.serverVersion.setRenderer(new DefaultListCellRenderer() {
                 @Override
                 public Component getListCellRendererComponent(JList<?> list, Object value, int index, boolean isSelected, boolean cellHasFocus) {
@@ -136,7 +128,7 @@ public class GeneralTab extends UITab {
                     this.betaCraftAuth.setSelected(false);
                 }
             });
-            this.serverVersion.setSelectedItem(ViaProxy.getConfig().getTargetVersion());
+            this.serverVersion.setSelectedItem(ViaProxy.getConfig().getBackend().getVersion());
             GBC.create(body).grid(0, gridy++).weightx(1).insets(0, BORDER_PADDING, 0, BORDER_PADDING).fill(GBC.HORIZONTAL).add(this.serverVersion);
         }
         {
@@ -153,13 +145,13 @@ public class GeneralTab extends UITab {
                     return super.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus);
                 }
             });
-            this.authMethod.setSelectedItem(ViaProxy.getConfig().getAuthMethod());
+            this.authMethod.setSelectedItem(ViaProxy.getConfig().getBackend().getAuthMethod());
             GBC.create(body).grid(0, gridy++).weightx(1).insets(0, BORDER_PADDING, 0, BORDER_PADDING).fill(GBC.HORIZONTAL).add(this.authMethod);
         }
         {
             this.betaCraftAuth = new JCheckBox(I18n.get("tab.general.betacraft_auth.label"));
             this.betaCraftAuth.setToolTipText(I18n.get("tab.general.betacraft_auth.tooltip"));
-            this.betaCraftAuth.setSelected(ViaProxy.getConfig().useBetacraftAuth());
+            this.betaCraftAuth.setSelected(ViaProxy.getConfig().getBackend().useBetaCraftAuth());
             GBC.create(body).grid(0, gridy++).insets(BODY_BLOCK_PADDING, BORDER_PADDING, 0, 0).anchor(GBC.NORTHWEST).add(this.betaCraftAuth);
             // Simulate user action on serverVersion to update betaCraftAuth
             final ActionEvent fakeAction = new ActionEvent(this.serverVersion, ActionEvent.ACTION_PERFORMED, "");
@@ -195,6 +187,10 @@ public class GeneralTab extends UITab {
                 this.stateButton.setText(I18n.get("tab.general.state.start"));
                 this.stateButton.setEnabled(true);
                 timer.stop();
+
+                if (System.getProperty("viaproxy.gui.autoStart") != null) {
+                    this.stateButton.doClick(0);
+                }
             }
         });
         timer.start();
@@ -218,10 +214,10 @@ public class GeneralTab extends UITab {
     }
 
     private void updateStateLabel() {
-        if (ViaProxy.getConfig().getBindAddress() instanceof InetSocketAddress inetSocketAddress) {
+        if (ViaProxy.getConfig().getFrontend().getBindAddress() instanceof InetSocketAddress inetSocketAddress) {
             this.stateLabel.setText(I18n.get("tab.general.state.running", "1.7+", "127.0.0.1:" + inetSocketAddress.getPort()));
         } else {
-            this.stateLabel.setText(I18n.get("tab.general.state.running", "1.7+", AddressUtil.toString(ViaProxy.getConfig().getBindAddress())));
+            this.stateLabel.setText(I18n.get("tab.general.state.running", "1.7+", AddressUtil.toString(ViaProxy.getConfig().getFrontend().getBindAddress())));
         }
         this.stateLabel.setForeground(Color.GREEN);
         this.stateLabel.setVisible(true);
@@ -239,7 +235,7 @@ public class GeneralTab extends UITab {
 
             ViaProxyWindow.showWarning("<html><div style='text-align: center;'>" + I18n.get("tab.general.warning.ban_warning.line1") + "<br><b>" + I18n.get("tab.general.warning.risk") + "</b></div></html>");
         }
-        if (selectedVersion.equals(BedrockProtocolVersion.bedrockLatest) && ViaProxy.getSaveManager().uiSave.get("notice.bedrock_warning") == null) {
+        if (selectedVersion.equals(BedrockProtocolVersion.BEDROCK_LATEST) && ViaProxy.getSaveManager().uiSave.get("notice.bedrock_warning") == null) {
             ViaProxy.getSaveManager().uiSave.put("notice.bedrock_warning", "true");
             ViaProxy.getSaveManager().save();
 
@@ -267,36 +263,34 @@ public class GeneralTab extends UITab {
                             throw new IllegalArgumentException(I18n.get("tab.general.error.invalid_classicube_url"));
                         }
 
-                        ViaProxy.getConfig().setTargetAddress(new InetSocketAddress(uri.getHost(), uri.getPort()));
-                        ViaProxy.getConfig().setAccount(new ClassicAccount(path[0], path[1]));
+                        ViaProxy.getConfig().getBackend().setAddress(new InetSocketAddress(uri.getHost(), uri.getPort()));
+                        ViaProxy.getConfig().getProxy().setAccount(new ClassicAccount(path[0], path[1]));
                     } else {
                         try {
-                            ViaProxy.getConfig().setTargetAddress(AddressUtil.parse(serverAddress, serverVersion));
+                            ViaProxy.getConfig().getBackend().setAddress(AddressUtil.parse(serverAddress, serverVersion));
                         } catch (Throwable t) {
                             throw new IllegalArgumentException(I18n.get("tab.general.error.invalid_server_address"));
                         }
 
                         if (authMethod == ViaProxyConfig.AuthMethod.ACCOUNT) {
-                            if (ViaProxy.getConfig().getAccount() == null) {
+                            if (ViaProxy.getConfig().getProxy().getAccount() == null) {
                                 this.viaProxyWindow.accountsTab.markSelected(0);
                             }
-                        } else {
-                            ViaProxy.getConfig().setAccount(null);
                         }
                     }
                     try {
-                        ViaProxy.getConfig().setBindAddress(AddressUtil.parse(bindAddress, null));
+                        ViaProxy.getConfig().getFrontend().setBindAddress(AddressUtil.parse(bindAddress, null));
                     } catch (Throwable t) {
                         throw new IllegalArgumentException(I18n.get("tab.general.error.invalid_bind_address"));
                     }
                     if (!proxyUrl.isBlank()) {
                         try {
-                            ViaProxy.getConfig().setBackendProxyUrl(new URI(proxyUrl));
+                            ViaProxy.getConfig().getBackend().setProxy(new Proxy(new URI(proxyUrl)));
                         } catch (URISyntaxException e) {
                             throw new IllegalArgumentException(I18n.get("tab.general.error.invalid_proxy_url"));
                         }
                     } else {
-                        ViaProxy.getConfig().setBackendProxyUrl(null);
+                        ViaProxy.getConfig().getBackend().setProxy(null);
                     }
                     this.applyGuiState();
                     this.viaProxyWindow.advancedTab.applyGuiState();
@@ -343,12 +337,12 @@ public class GeneralTab extends UITab {
     void applyGuiState() {
         ViaProxy.getSaveManager().uiSave.put("server_address", this.serverAddress.getText());
         if (this.serverVersion.getSelectedItem() instanceof ProtocolVersion version) {
-            ViaProxy.getConfig().setTargetVersion(version);
+            ViaProxy.getConfig().getBackend().setVersion(version);
         }
         if (this.authMethod.getSelectedItem() instanceof ViaProxyConfig.AuthMethod authMethod) {
-            ViaProxy.getConfig().setAuthMethod(authMethod);
+            ViaProxy.getConfig().getBackend().setAuthMethod(authMethod);
         }
-        ViaProxy.getConfig().setBetacraftAuth(this.betaCraftAuth.isSelected());
+        ViaProxy.getConfig().getBackend().setBetaCraftAuth(this.betaCraftAuth.isSelected());
     }
 
 }

@@ -1,6 +1,6 @@
 /*
  * This file is part of ViaProxy - https://github.com/RaphiMC/ViaProxy
- * Copyright (C) 2021-2024 RK_01/RaphiMC and contributors
+ * Copyright (C) 2021-2026 RK_01/RaphiMC and contributors
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -27,6 +27,11 @@ public abstract class MixinC2SHandshakingClientIntentionPacket {
 
     @ModifyConstant(method = "read", constant = @Constant(intValue = 255))
     private int allowLargerHostnames(int constant) {
+        return Short.MAX_VALUE;
+    }
+
+    @ModifyConstant(method = "read", constant = @Constant(intValue = 1024))
+    private int allowLargerHostnames26_4(int constant) {
         return Short.MAX_VALUE;
     }
 

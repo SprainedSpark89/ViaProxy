@@ -1,6 +1,6 @@
 /*
  * This file is part of ViaProxy - https://github.com/RaphiMC/ViaProxy
- * Copyright (C) 2021-2024 RK_01/RaphiMC and contributors
+ * Copyright (C) 2021-2026 RK_01/RaphiMC and contributors
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -18,6 +18,20 @@
 package net.raphimc.viaproxy.proxy.session;
 
 import net.raphimc.viaproxy.saves.impl.accounts.Account;
+import net.raphimc.viaproxy.saves.impl.accounts.ClassicAccount;
 
-public record UserOptions(String classicMpPass, Account account) {
+public record UserOptions(Account account) {
+
+    @Deprecated(forRemoval = true)
+    public UserOptions(final String classicMpPass, final Account account) {
+        this(migrateClassicMpPass(classicMpPass, account));
+    }
+
+    private static Account migrateClassicMpPass(final String classicMpPass, final Account account) {
+        if (classicMpPass != null && account != null) {
+            return new ClassicAccount(account.getName(), classicMpPass);
+        }
+        return account;
+    }
+
 }
