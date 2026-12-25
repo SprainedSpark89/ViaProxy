@@ -12,6 +12,13 @@ hs_err_pid*
 /.idea/*
 !/.idea/copyright/
 /.gradle/
+/ViaLoader/
 /build/
+/bin/
 /out/
 /run/
+.classpath
+.project
+/.settings/
+saves.json
+viaproxy.yml

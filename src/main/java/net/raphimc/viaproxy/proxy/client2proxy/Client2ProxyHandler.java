@@ -53,6 +53,7 @@ import net.raphimc.viaproxy.util.ArrayHelper;
 import net.raphimc.viaproxy.util.ProtocolVersionDetector;
 import net.raphimc.viaproxy.util.ProtocolVersionUtil;
 import net.raphimc.viaproxy.util.logging.Logger;
+import net.raphimc.vialegacy.protocol.release.r1_6_4tor1_7_2_5.packet.*;
 
 import java.net.ConnectException;
 import java.net.InetSocketAddress;
@@ -91,8 +92,18 @@ public class Client2ProxyHandler extends SimpleChannelInboundHandler<IPacket> {
         if (this.proxyConnection.isClosed()) return;
 
         if (this.proxyConnection.getC2pConnectionState() == ConnectionState.HANDSHAKING) {
-            if (packet instanceof C2SHandshakingClientIntentionPacket) this.handleHandshake((C2SHandshakingClientIntentionPacket) packet);
-            else throw new IllegalStateException("Unexpected packet in HANDSHAKING state");
+            if (packet instanceof C2SHandshakingClientIntentionPacket) {
+            	this.handleHandshake((C2SHandshakingClientIntentionPacket) packet);
+            } else if(packet instanceof SprainedSpark89.oldNet.Pre_Netty.Handshake.C2SHandshakingClientIntentionPacket) {
+            	this.handleHandshake((SprainedSpark89.oldNet.Pre_Netty.Handshake.C2SHandshakingClientIntentionPacket) packet);
+            } else {
+            	try {
+            		this.handleHandshake((SprainedSpark89.oldNet.Pre_Netty.Handshake.C2SHandshakingClientIntentionPacket) packet);
+            	} catch(ClassCastException e) {
+            		throw new IllegalStateException("Unexpected packet in HANDSHAKING state");
+            	}
+            	
+            }
             return;
         }
 
@@ -105,7 +116,114 @@ public class Client2ProxyHandler extends SimpleChannelInboundHandler<IPacket> {
         this.proxyConnection.getChannel().writeAndFlush(packet).addListeners(listeners.toArray(new ChannelFutureListener[0]));
     }
 
-    @Override
+    private void handleHandshake(
+			SprainedSpark89.oldNet.Pre_Netty.Handshake.C2SHandshakingClientIntentionPacket packet) {
+    	final ProtocolVersion clientVersion = ProtocolVersion.getProtocol(packet.protocolVersion[0]);
+
+        if (packet.intendedState == null) {
+            throw CloseAndReturn.INSTANCE;
+        }
+
+        this.proxyConnection.setClientVersion(clientVersion);
+        this.proxyConnection.setC2pConnectionState(packet.intendedState.getConnectionState());
+
+        if (!clientVersion.isKnown()) {
+            this.proxyConnection.kickClient("§cYour client version is not supported by ViaProxy!");
+        }
+
+        final String[] handshakeParts;
+        if (ViaProxy.getConfig().shouldPassthroughBungeecordPlayerInfo()) {
+            handshakeParts = packet.address.split("\0");
+        } else {
+            handshakeParts = new String[]{packet.address};
+        }
+
+        SocketAddress serverAddress = ViaProxy.getConfig().getTargetAddress();
+        ProtocolVersion serverVersion = ViaProxy.getConfig().getTargetVersion();
+        String classicMpPass = ViaProxy.getConfig().getAccount() instanceof ClassicAccount classicAccount ? classicAccount.getMppass() : null;
+
+        if (ViaProxy.getConfig().getWildcardDomainHandling() == ViaProxyConfig.WildcardDomainHandling.PUBLIC) {
+            try {
+                if (!handshakeParts[0].toLowerCase().contains(".viaproxy.")) {
+                    throw new IllegalArgumentException();
+                }
+                final String addressData = handshakeParts[0].substring(0, handshakeParts[0].toLowerCase().lastIndexOf(".viaproxy."));
+                final ArrayHelper arrayHelper = ArrayHelper.instanceOf(addressData.split(Pattern.quote("_")));
+                if (arrayHelper.getLength() < 3) {
+                    throw new IllegalArgumentException();
+                }
+                final String versionString = arrayHelper.get(arrayHelper.getLength() - 1);
+                serverVersion = ProtocolVersionUtil.fromNameLenient(versionString);
+                if (serverVersion == null) {
+                    this.proxyConnection.kickClient("§cWrong domain syntax!\n§cUnknown server version.");
+                }
+                final String connectAddress = arrayHelper.getAsString(0, arrayHelper.getLength() - 3, "_");
+                final int connectPort = arrayHelper.getInteger(arrayHelper.getLength() - 2);
+                serverAddress = AddressUtil.parse(connectAddress + ":" + connectPort, serverVersion);
+            } catch (IllegalArgumentException e) {
+                this.proxyConnection.kickClient("§cWrong domain syntax! §6Please use:\n§7address_port_version.viaproxy.hostname");
+            }
+        } else if (ViaProxy.getConfig().getWildcardDomainHandling() == ViaProxyConfig.WildcardDomainHandling.INTERNAL) {
+            final ArrayHelper arrayHelper = ArrayHelper.instanceOf(handshakeParts[0].split("\7"));
+            handshakeParts[0] = arrayHelper.get(0); // Restore the original address
+            final String versionString = arrayHelper.get(2);
+            serverVersion = ProtocolVersionUtil.fromNameLenient(versionString);
+            if (serverVersion == null) throw CloseAndReturn.INSTANCE;
+            serverAddress = AddressUtil.parse(arrayHelper.get(1), serverVersion);
+            if (arrayHelper.isIndexValid(3)) {
+                classicMpPass = arrayHelper.getString(3);
+            }
+        }
+
+        if (packet.intendedState.getConnectionState() == ConnectionState.STATUS && !ViaProxy.getConfig().shouldAllowBetaPinging() && serverVersion.olderThanOrEqualTo(LegacyProtocolVersion.b1_7tob1_7_3)) {
+            if (!ViaProxy.getConfig().getCustomMotd().isBlank()) {
+                this.proxyConnection.kickClient(ViaProxy.getConfig().getCustomMotd());
+            }
+            this.proxyConnection.kickClient("§7ViaProxy is working!\n§7Connect to join the configured server");
+        }
+
+        if (packet.intendedState.getConnectionState() == ConnectionState.LOGIN && TransferDataHolder.hasTempRedirect(this.proxyConnection.getC2P())) {
+            serverAddress = TransferDataHolder.removeTempRedirect(this.proxyConnection.getC2P());
+        }
+
+        HostAndPort clientHandshakeAddress;
+        try {
+            clientHandshakeAddress = HostAndPort.fromParts(handshakeParts[0], packet.port);
+        } catch (Throwable e) {
+            clientHandshakeAddress = null;
+        }
+
+        final PreConnectEvent preConnectEvent = new PreConnectEvent(serverAddress, serverVersion, clientVersion, clientHandshakeAddress, this.proxyConnection.getC2P());
+        if (ViaProxy.EVENT_MANAGER.call(preConnectEvent).isCancelled()) {
+            this.proxyConnection.kickClient(preConnectEvent.getCancelMessage());
+        }
+        serverAddress = preConnectEvent.getServerAddress();
+        serverVersion = preConnectEvent.getServerVersion();
+
+        final UserOptions userOptions = new UserOptions(classicMpPass, ViaProxy.getConfig().getAccount());
+        ChannelUtil.disableAutoRead(this.proxyConnection.getC2P());
+
+        if (packet.intendedState.getConnectionState() == ConnectionState.LOGIN && serverVersion.equals(ProtocolTranslator.AUTO_DETECT_PROTOCOL)) {
+            SocketAddress finalServerAddress = serverAddress;
+            HostAndPort finalClientHandshakeAddress = clientHandshakeAddress;
+            CompletableFuture.runAsync(() -> {
+                final ProtocolVersion detectedVersion = ProtocolVersionDetector.get(finalServerAddress, clientVersion);
+                this.connect(finalServerAddress, detectedVersion, clientVersion, packet.intendedState, finalClientHandshakeAddress, userOptions, handshakeParts);
+            }).exceptionally(t -> {
+                if (t instanceof ConnectException || t instanceof UnresolvedAddressException) {
+                    this.proxyConnection.kickClient("§cCould not connect to the backend server!");
+                } else {
+                    this.proxyConnection.kickClient("§cAutomatic protocol detection failed!\n§c" + t.getMessage());
+                }
+                return null;
+            });
+        } else {
+            this.connect(serverAddress, serverVersion, clientVersion, packet.intendedState, clientHandshakeAddress, userOptions, handshakeParts);
+        }
+		
+	}
+
+	@Override
     public void exceptionCaught(ChannelHandlerContext ctx, Throwable cause) {
         ExceptionUtil.handleNettyException(ctx, cause, this.proxyConnection, true);
     }
